@@ -1,10 +1,13 @@
 name: myEDIS CI/CD
 
-# Compile -> Build -> Docker image -> Push to Docker Hub
+# Compile -> Build -> Docker image -> Push to Docker Hub -> Run with secrets
 #
 # Required repository secrets (Settings > Secrets and variables > Actions):
 #   DOCKERHUB_USERNAME  - your hub.docker.com username
 #   DOCKERHUB_TOKEN     - a Docker Hub access token (Account Settings > Personal access tokens)
+#   GROQ_API_KEY        - used by the "run" job (required)
+#   HF_TOKEN            - used by the "run" job (required)
+#   GOOGLE_API_KEY, OPENAI_API_KEY - optional, passed to the container if set
 
 on:
   push:
@@ -135,3 +138,65 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+  # ---------------------------------------------------------------
+  # 4. RUN: pull the pushed image and run it with the real secrets
+  # ---------------------------------------------------------------
+  run:
+    name: Run image with secrets
+    needs: push
+    runs-on: ubuntu-latest
+    env:
+      CONTAINER: myc1
+    steps:
+      - name: Log in to Docker Hub
+        uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: Write env file from secrets
+        env:
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          GOOGLE_API_KEY: ${{ secrets.GOOGLE_API_KEY }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+        run: |
+          for name in GROQ_API_KEY HF_TOKEN; do
+            if [ -z "${!name}" ]; then
+              echo "::error::Repository secret $name is not set"; exit 1
+            fi
+          done
+          umask 077
+          : > "$RUNNER_TEMP/app.env"
+          for name in GROQ_API_KEY HF_TOKEN GOOGLE_API_KEY OPENAI_API_KEY; do
+            if [ -n "${!name}" ]; then
+              printf '%s=%s\n' "$name" "${!name}" >> "$RUNNER_TEMP/app.env"
+            fi
+          done
+
+      - name: Pull and run the image
+        env:
+          IMAGE: ${{ secrets.DOCKERHUB_USERNAME }}/${{ env.IMAGE_NAME }}
+        run: |
+          TAG="sha-${GITHUB_SHA::7}"
+          docker pull "$IMAGE:$TAG"
+          docker run -d --name "$CONTAINER" -p 8080:8080 \
+            --env-file "$RUNNER_TEMP/app.env" \
+            "$IMAGE:$TAG"
+
+      - name: Health check
+        run: |
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:8080/api/health; then
+              echo; echo "Container is running and healthy"; exit 0
+            fi
+            sleep 2
+          done
+          echo "Health check failed"; docker logs "$CONTAINER"; exit 1
+
+      - name: Clean up
+        if: always()
+        run: |
+          docker rm -f "$CONTAINER" || true
+          rm -f "$RUNNER_TEMP/app.env"
