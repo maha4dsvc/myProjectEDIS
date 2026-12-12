@@ -1,0 +1,5 @@
+.env
+/logs/
+/output/
+/documents/storage/
+myvenv/

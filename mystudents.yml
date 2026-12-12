@@ -1,0 +1,26 @@
+---
+- myStudents: 
+  - name : anil 
+    phone : 1234567890
+    address : 
+        doorno: "123"
+        street: "Main St"
+        city: "hyderabad"
+        pincode: 500072
+  - name : sunil
+    phone : 9876543210
+    address : 
+      doorno: "456"
+      street: "Elm St"
+      city: "bangalore"
+      pincode: 123456
+  - name : venil 
+    phone : 5555555555
+    address : 
+         doorno: "789"
+         street: "Oak St"
+         city: "chennai"
+         pincode: 123456
+  
+  
+
