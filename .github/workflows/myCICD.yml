@@ -18,4 +18,4 @@ jobs:
           pip install -r requirements.txt
       - name: Run my script
         run: |
-          python E:\MAHA\AIPRO\myProject01-EDIS\app\main.py
+          python /home/ubuntu/actions-runner/_work/myProjectEDIS/myProjectEDIS/app/main.py
